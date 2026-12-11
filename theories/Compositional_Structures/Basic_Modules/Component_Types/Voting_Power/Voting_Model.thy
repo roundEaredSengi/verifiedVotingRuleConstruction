@@ -32,7 +32,7 @@ abbreviation rule_results :: "('v, 'b, 'r) Voting_Rule \<Rightarrow> 'r set" whe
   "rule_results X \<equiv> fst (snd (snd X))"
 
 fun rule_profiles :: "('v, 'b, 'r) Voting_Rule \<Rightarrow> ('v \<Rightarrow> 'b) set" where
-  "rule_profiles r = funcset (rule_voters r) (rule_ballots r)"
+  "rule_profiles r = extensional_funcset (rule_voters r) (rule_ballots r)"
 
 abbreviation rule_profile :: "('v, 'b, 'r) Voting_Rule \<Rightarrow> ('v \<Rightarrow> 'b) \<Rightarrow> bool" where
   "rule_profile r p \<equiv> (p \<in> rule_profiles r)"
@@ -43,6 +43,8 @@ fun preimg_in :: "'x set \<Rightarrow> ('x \<Rightarrow> 'y) \<Rightarrow> 'y se
 (* TODO require well-formedness of f (profiles coincide on domain \<rightarrow> results coincide) *)
 fun valid_voting_rule :: "('v, 'b, 'r) Voting_Rule \<Rightarrow> bool" where
   "valid_voting_rule f = (\<forall>p \<in> rule_profiles f. (rule f) p \<in> rule_results f)"
+
+export_code valid_voting_rule in Haskell
 
 fun rename_aggregation :: 
   "('v, 'b, 'r) Aggregation_Method \<Rightarrow> ('v \<Rightarrow> 'v) \<Rightarrow> ('v, 'b, 'r) Aggregation_Method" where

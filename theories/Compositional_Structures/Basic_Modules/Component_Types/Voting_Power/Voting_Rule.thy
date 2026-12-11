@@ -18,13 +18,10 @@ sublocale voting_rule_model \<subseteq> voting_model R id
 definition valid_voting_rules :: "('v, 'b, 'r) Voting_Rule set" where
   "valid_voting_rules =
     {\<R> :: ('v, 'b, 'r) Voting_Rule. 
-      \<forall>p \<in> funcset (rule_voters \<R>) (rule_ballots \<R>). rule \<R> p \<in> rule_results \<R>}"
+      \<forall>p \<in> extensional_funcset (rule_voters \<R>) (rule_ballots \<R>). rule \<R> p \<in> rule_results \<R>}"
 
 interpretation voting_rules: voting_rule_model valid_voting_rules
   unfolding valid_voting_rules_def
   by (unfold_locales, simp)
-
-(* TODO electoral_module as locale instantiation?  *)
-
 
 end

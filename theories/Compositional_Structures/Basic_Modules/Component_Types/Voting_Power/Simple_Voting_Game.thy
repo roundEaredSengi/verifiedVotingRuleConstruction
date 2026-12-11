@@ -71,7 +71,8 @@ abbreviation "svg_results \<equiv> rule_results \<circ> (svg_rule ballot1 ballot
 abbreviation "svg_aggregation \<equiv> rule \<circ> (svg_rule ballot1 ballot2 result1 result2)"
 
 fun svg_profile :: "'v Simple_Voting_Game \<Rightarrow> 'v set \<Rightarrow> ('v, 'b) Profile" where
-  "svg_profile (V, \<F>) X = (\<lambda>v. (if v \<in> X then ballot1 else ballot2))"
+  "svg_profile (V, \<F>) X = 
+    (\<lambda>v. (if v \<in> V then (if v \<in> X then ballot1 else ballot2) else undefined))"
 
 end
 
@@ -108,18 +109,65 @@ fun (in simple_voting_game_model) result_transform_svg ::
   "result_transform_svg p r (V, \<F>) = (let C = preimg_in V p {ballot1} in 
     (if r = result1 then (V, \<F> \<union> {C}) else (V, \<F> - {C})))"
 
+fun (in simple_voting_game_model) v_switch :: "('v, 'b) Profile \<Rightarrow> 'v \<Rightarrow> ('v, 'b) Profile" where
+  "v_switch p v w = (if w = v then (if p v = ballot1 then ballot2 else ballot1) else p w)"
+
 fun (in simple_voting_game_model) reachability_svg :: 
   "('v, 'b) Profile \<Rightarrow> 'v \<Rightarrow> ('v, 'b) Profile set" where
-  "reachability_svg p v = 
-    {p, \<lambda>w. (if w = v then (if p v = ballot1 then ballot2 else ballot1) else p w)}"
+  "reachability_svg p v = {p, v_switch p v}"
 
 fun (in simple_voting_game_model) uniform_distr_voters :: 
   "('v Simple_Voting_Game, 'v, ('v, 'b) Profile) Prob_Space" where
   "uniform_distr_voters (V, \<F>) v = uniform_count_measure (svg_profile (V, \<F>) ` Pow V)"
 
+lemma (in simple_voting_game_model) v_switch_cases: 
+  fixes V :: "'v set" and \<F> :: "'v set set" and v :: 'v and p :: "('v, 'b) Profile"
+  assumes "v \<in> V"
+  shows
+    case_v: "v \<in> preimg_in V p {ballot1} \<Longrightarrow> 
+      preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} - {v}" and
+    case_no_v: "v \<notin> preimg_in V p {ballot1} \<Longrightarrow> 
+      preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} \<union> {v}"
+proof -
+  assume "v \<in> preimg_in V p {ballot1}"
+  hence "p v = ballot1"
+    by simp
+  moreover have "ballot1 \<noteq> ballot2"
+    using simple_voting_game_model_axioms 
+    unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
+    by simp
+  ultimately have "v_switch p v v \<noteq> ballot1"
+    by simp
+  hence not1: "v \<notin> preimg_in V (v_switch p v) {ballot1}"
+    by simp
+  have "\<forall>w. w \<noteq> v \<longrightarrow> p w = v_switch p v w"
+    by simp
+  hence "\<forall>w. w \<noteq> v \<longrightarrow> w \<in> preimg_in V (v_switch p v) {ballot1} \<longleftrightarrow> w \<in> preimg_in V p {ballot1}"
+    by simp
+  thus "preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} - {v}"
+    using not1
+    by fast
+next
+  assume "v \<notin> preimg_in V p {ballot1}"
+  hence neq: "p v \<noteq> ballot1"
+    using assms
+    by simp
+  hence "v_switch p v v = ballot1"
+    by simp
+  hence is1: "v \<in> preimg_in V (v_switch p v) {ballot1}"
+    using assms by simp
+  have "\<forall>w. w \<noteq> v \<longrightarrow> p w = v_switch p v w"
+    by simp
+  hence "\<forall>w. w \<noteq> v \<longrightarrow> w \<in> preimg_in V (v_switch p v) {ballot1} \<longleftrightarrow> w \<in> preimg_in V p {ballot1}"
+    by simp
+  thus "preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} \<union> {v}"
+    using neq is1
+    by fast
+qed
+
 lemma (in simple_voting_game_model) rewrite_profiles:
   fixes V :: "'v set" and \<F> :: "'v set set"
-  shows "mod.profiles (V, \<F>) = funcset V {ballot1, ballot2}"
+  shows "mod.profiles (V, \<F>) = extensional_funcset V {ballot1, ballot2}"
   by simp
 
 lemma (in simple_voting_game_model) svg_profile_is_profile:
@@ -128,16 +176,22 @@ lemma (in simple_voting_game_model) svg_profile_is_profile:
   shows "svg_profile G C \<in> mod.profiles G"
 proof -                       
   have "\<forall>v \<in> C. svg_profile G C v = ballot1"
-    using assms svg_profile.elims by metis
+    using assms svg_profile.elims svg_voters_fst 
+    unfolding svg_profile.simps
+    by (metis split_pairs subset_iff)
   moreover have "\<forall>v \<in> (svg_voters G - C). svg_profile G C v = ballot2"
-    using svg_profile.elims by (meson DiffD2)
+    using assms svg_profile.elims svg_voters_fst svg_profile.simps 
+    by (metis (no_types, lifting) Diff_iff prod.collapse)
   ultimately have "\<forall>v \<in> svg_voters G. svg_profile G C v \<in> {ballot1, ballot2}"
     by blast
+  moreover have "\<forall>v. v \<notin> svg_voters G \<longrightarrow> svg_profile G C v = undefined"
+    using svg_profile.elims svg_profile.simps svg_voters_fst
+    by (metis prod.collapse)
   moreover have "G = (svg_voters G, coalitions G)"
     by simp
   ultimately show ?thesis
     using rewrite_profiles[of "svg_voters G" "coalitions G"]
-    by simp
+    by auto
 qed
 
 lemma (in simple_voting_game_model) swing_profile_is_swing:
@@ -157,7 +211,6 @@ qed
 
 lemma (in simple_voting_game_model) swing_rewrite:
   fixes G :: "'v Simple_Voting_Game" and v :: 'v
-  assumes "G \<in> S"
   shows
     "{svg_profile G C | C. swing_coalition G v C} = {p | p. p \<in> mod.profiles G \<and> svg_swing G v p}"
 proof (safe)
@@ -194,14 +247,14 @@ lemma (in simple_voting_game_model) coalition_is_svg_profile_preimg:
     "C = preimg_in (svg_voters G) (svg_profile G C) {ballot1}"
 proof -
   have "\<forall>v \<in> C. svg_profile G C v = ballot1"
-    using svg_profile.elims 
-    by metis
+    using assms svg_profile.elims svg_voters_fst svg_profile.simps 
+    by (metis (no_types, lifting) prod.collapse subsetD)
   hence subset: "C \<subseteq> preimg_in (svg_voters G) (svg_profile G C) {ballot1}"
     unfolding preimg_in.simps
     using assms by blast
   have "\<forall>v \<in> svg_voters G. v \<notin> C \<longrightarrow> svg_profile G C v = ballot2"
-    using svg_profile.elims 
-    by metis
+    using assms svg_profile.elims svg_voters_fst svg_profile.simps 
+    by (metis (no_types, lifting) prod.collapse)
   hence "\<forall>v \<in> svg_voters G. svg_profile G C v = ballot1 \<longrightarrow> v \<in> C"
     using simple_voting_game_model_axioms
     unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
@@ -214,16 +267,35 @@ proof -
     by simp
 qed 
 
+lemma (in simple_voting_game_model) coalition_of_swing_profile_is_swing:
+  fixes V :: "'v set" and \<F> :: "'v set set" and p :: "('v, 'b) Profile" and v :: 'v
+  assumes "svg_swing (V, \<F>) v p"
+  shows "swing_coalition (V, \<F>) v (preimg_in V p {ballot1})"
+proof -
+  have "\<exists>C. p = svg_profile (V, \<F>) C \<and> swing_coalition (V, \<F>) v C"
+    using assms svg_swing.simps[of "(V, \<F>)" v p] svg_swings.simps[of V \<F> v]
+    by simp
+  then obtain C :: "'v set" where
+    "p = svg_profile (V, \<F>) C" and
+    "swing_coalition (V, \<F>) v C"
+    by metis
+  moreover with this have "C = preimg_in V p {ballot1}"
+    using coalition_is_svg_profile_preimg[of C "(V, \<F>)"]
+    by simp
+  ultimately show ?thesis
+    by metis
+qed
+
 lemma (in simple_voting_game_model) profile_is_preimg_svg_profile:
   fixes p :: "('v, 'b) Profile" and V :: "'v set" and \<F> :: "'v set set"
-  assumes "p \<in> mod.profiles (V, \<F>)" and "\<forall>v. v \<notin> V \<longrightarrow> p v = ballot2"
+  assumes "p \<in> mod.profiles (V, \<F>)"
   shows "p = svg_profile (V, \<F>) (preimg_in V p {ballot1})"
 proof -
   have "\<forall>v \<in> V. p v \<in> {ballot1, ballot2}"
     using assms simple_voting_game_model_axioms
     unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def voting_model_def
               rule_profiles.simps Pi_def
-    by simp
+    by auto
   hence "\<forall>v \<in> V. p v \<noteq> ballot1 \<longleftrightarrow> p v = ballot2"
     using simple_voting_game_model_axioms
     unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def voting_model_def
@@ -235,11 +307,13 @@ proof -
   ultimately have eq_on_V: "\<forall>v \<in> V. p v = svg_profile (V, \<F>) (preimg_in V p {ballot1}) v"
     using assms
     by simp
-  have "\<forall>v. v \<notin> V \<longrightarrow> svg_profile (V, \<F>) (preimg_in V p {ballot1}) v = ballot2"
-    by simp
+  have "\<forall>v. v \<notin> V \<longrightarrow> svg_profile (V, \<F>) (preimg_in V p {ballot1}) v = undefined"
+    using assms
+    by auto
   hence "\<forall>v. v \<notin> V \<longrightarrow> p v = svg_profile (V, \<F>) (preimg_in V p {ballot1}) v"
     using assms
-    by simp
+    unfolding svg_profile.simps
+    by auto
   thus ?thesis
     using eq_on_V
     by blast
@@ -318,6 +392,93 @@ next
     by simp
 qed
 
+lemma (in simple_voting_game_model) v_switch_coalition: 
+  fixes V :: "'v set" and \<F> :: "'v set set" and p :: "('v, 'b) Profile" and v :: 'v
+  assumes "p \<in> mod.profiles (V, \<F>)" and "v \<in> V"
+  shows "v_switch p v = 
+    (if p v = ballot1 then 
+      svg_profile (V, \<F>) (preimg_in V p {ballot1} - {v}) else
+      svg_profile (V, \<F>) (preimg_in V p {ballot1} \<union> {v}))"
+proof (split if_split, (rule conjI; rule impI)) 
+  (* TODO props to ChatGPT for the initial proof methods *)
+  assume "p v = ballot1"
+  hence "v_switch p v v = ballot2"
+    using v_switch.simps by simp
+  moreover have "\<forall>w. w \<noteq> v \<longrightarrow> v_switch p v w = p w"
+    by simp
+  moreover have "ballot1 \<noteq> ballot2"
+    using simple_voting_game_model_axioms
+    unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
+    by simp
+  ultimately have "\<forall>w \<in> V. v_switch p v w = ballot1 \<longleftrightarrow> w \<noteq> v \<and> p w = ballot1"
+    by metis
+  hence "\<forall>w \<in> V. v_switch p v w = ballot1 \<longleftrightarrow> w \<in> preimg_in V p {p v} - {v}"
+    unfolding preimg_in.simps
+    using \<open>p v = ballot1\<close> by blast
+  hence "\<forall>w \<in> V. w \<in> preimg_in V (v_switch p v) {ballot1} \<longleftrightarrow> w \<in> preimg_in V p {p v} - {v}"
+    by simp
+  moreover have "preimg_in V (v_switch p v) {ballot1} \<subseteq> V \<and> preimg_in V p {p v} - {v} \<subseteq> V"
+    unfolding preimg_in.simps
+    by blast
+  ultimately have preimg: "preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} - {v}"
+    by auto
+  have "p \<in> extensional V"
+    using assms PiE_iff by auto
+  hence "v_switch p v \<in> extensional V"
+    using assms
+    unfolding extensional_def
+    by simp
+  moreover have "\<forall>w \<in> V. v_switch p v w \<in> {ballot1, ballot2}"
+    using assms
+    by auto
+  ultimately have "v_switch p v \<in> mod.profiles (V, \<F>)"
+    unfolding rule_profiles.simps PiE_def Pi_def
+    by simp
+  thus "v_switch p v = svg_profile (V, \<F>) (preimg_in V p {ballot1} - {v})"
+    using preimg profile_is_preimg_svg_profile[of "v_switch p v" V \<F>] \<open>p v = ballot1\<close> 
+    by argo
+next
+  assume "p v \<noteq> ballot1"
+  hence "v_switch p v v = ballot1"
+    using v_switch.simps by simp
+  moreover have "\<forall>w. w \<noteq> v \<longrightarrow> v_switch p v w = p w"
+    by simp
+  moreover have "ballot1 \<noteq> ballot2"
+    using simple_voting_game_model_axioms
+    unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
+    by simp
+  ultimately have "\<forall>w \<in> V. v_switch p v w = ballot1 \<longleftrightarrow> w = v \<or> p w = ballot1"
+    by metis
+  hence "\<forall>w \<in> V. v_switch p v w = ballot1 \<longleftrightarrow> w \<in> preimg_in V p {ballot1} \<union> {v}"
+    unfolding preimg_in.simps
+    using assms
+    by simp
+  hence
+    "\<forall>w \<in> V. w \<in> preimg_in V (v_switch p v) {ballot1} \<longleftrightarrow> w \<in> preimg_in V p {ballot1} \<union> {v}"
+    by simp
+  moreover have "preimg_in V (v_switch p v) {ballot1} \<subseteq> V \<and> preimg_in V p {p v} \<union> {v} \<subseteq> V"
+    unfolding preimg_in.simps
+    using assms
+    by blast
+  ultimately have preimg: "preimg_in V (v_switch p v) {ballot1} = preimg_in V p {ballot1} \<union> {v}"
+    by auto
+  have "p \<in> extensional V" (* TODO repetitive *)
+    using assms PiE_iff by auto
+  hence "v_switch p v \<in> extensional V"
+    using assms
+    unfolding extensional_def
+    by simp
+  moreover have "\<forall>w \<in> V. v_switch p v w \<in> {ballot1, ballot2}"
+    using assms
+    by auto
+  ultimately have "v_switch p v \<in> mod.profiles (V, \<F>)"
+    unfolding rule_profiles.simps PiE_def Pi_def
+    by simp
+  thus "v_switch p v = svg_profile (V, \<F>) (preimg_in V p {ballot1} \<union> {v})"
+    using preimg profile_is_preimg_svg_profile[of "v_switch p v" V \<F>] \<open>p v \<noteq> ballot1\<close> 
+    by metis
+qed
+
 lemma bij_preimg: 
   fixes 
     X :: "'x set" and
@@ -392,7 +553,7 @@ proof (simp, safe)
   assume 
     valid: "(V, \<F>) \<in> S" and 
     vot_v: "v \<in> mod.voters (V, \<F>)" and 
-    valid_prof: "p \<in> mod.voters (V, \<F>) \<rightarrow> mod.ballots (V, \<F>)" and
+    valid_prof: "p \<in> rule_voters (svg_sem (V, \<F>)) \<rightarrow>\<^sub>E mod.ballots (V, \<F>)" and
     swing: "p \<in> svg_swings (V, \<F>) v"
   then obtain C :: "'v set" where 
     coal_p: "p = svg_profile (V, \<F>) C" and "C \<subseteq> V"
@@ -401,23 +562,23 @@ proof (simp, safe)
     using coalition_is_svg_profile_preimg[of C "(V, \<F>)"]
     by simp
   let ?thesis = 
-    "\<exists>q \<in> mod.voters (V, \<F>) \<rightarrow> mod.ballots (V, \<F>).
+    "\<exists>q \<in> mod.voters (V, \<F>) \<rightarrow>\<^sub>E mod.ballots (V, \<F>).
           p v \<noteq> q v \<and> mod.aggregation (V, \<F>) p \<noteq> mod.aggregation (V, \<F>) q"
   show ?thesis
   proof (cases "p v = ballot1")
     case True
     hence "v \<in> C"
-      using coal_p
+      using coal_p simple_voting_game_model_axioms vot_v
       unfolding svg_profile.simps
-      by (metis simple_voting_game_model_axioms_def simple_voting_game_model_def
-          simple_voting_game_model_axioms)
+      by (metis (no_types, lifting) fst_eqD simple_voting_game_model_axioms_def 
+            simple_voting_game_model_def svg_rule.simps)
     hence "C = C \<union> {v}"
       by auto
     moreover have "\<forall>C' \<subseteq> V. C' \<noteq> C \<longrightarrow> p \<noteq> svg_profile (V, \<F>) C'"
-      using coal_p
+      using coal_p simple_voting_game_model_axioms vot_v \<open>C \<subseteq> V\<close>
       unfolding svg_profile.simps
-      by (metis simple_voting_game_model_axioms_def simple_voting_game_model_def 
-          subsetI subset_antisym simple_voting_game_model_axioms)
+      by (metis (lifting) simple_voting_game_model_axioms_def 
+          simple_voting_game_model_def subset_antisym subset_iff)
     moreover have "\<exists>C' \<subseteq> V. p = svg_profile (V, \<F>) C' \<and> (C' \<union> {v} \<in> \<F>) \<noteq> (C' - {v} \<in> \<F>)"
       using swing
       by auto
@@ -434,6 +595,7 @@ proof (simp, safe)
       using coalition_is_svg_profile_preimg[of "C - {v}" "(V, \<F>)"]
       by metis
     have neq: "?q v = ballot2"
+      using \<open>C \<subseteq> V\<close> vot_v
       by simp
     have "mod.aggregation (V, \<F>) p = rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) p"
       by simp
@@ -452,34 +614,27 @@ proof (simp, safe)
       unfolding svg_rule.simps aggregation_method.simps
       by simp
     ultimately have "mod.aggregation (V, \<F>) p \<noteq> mod.aggregation (V, \<F>) ?q"
-      by satx
-    moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow> mod.ballots (V, \<F>)"
-      by simp
+      by auto
+    moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow>\<^sub>E mod.ballots (V, \<F>)"
+      by auto
     moreover have "p v \<noteq> ?q v"
       using neq True
       by (metis simple_voting_game_model_axioms_def simple_voting_game_model_def
           simple_voting_game_model_axioms)
-    ultimately show ?thesis by metis
+    ultimately show ?thesis 
+      by metis
   next
     case False
-    moreover have "p v \<in> {ballot1, ballot2}"
-      using valid_prof
-      unfolding Pi_def
-      by (metis coal_p insertCI svg_profile.simps)
-    ultimately have "p v = ballot2"
-      by simp
-    hence "v \<notin> C"
-      using coal_p
+    hence "v \<notin> C" 
+      using coal_p \<open>C \<subseteq> V\<close>
       unfolding svg_profile.simps
-      by (metis simple_voting_game_model_axioms_def simple_voting_game_model_def
-          simple_voting_game_model_axioms)
+      by auto
     hence "C = C - {v}"
       by auto
     moreover have "\<forall>C' \<subseteq> V. C' \<noteq> C \<longrightarrow> p \<noteq> svg_profile (V, \<F>) C'"
-      using coal_p
+      using coal_p \<open>C \<subseteq> V\<close> False vot_v 
       unfolding svg_profile.simps
-      by (metis simple_voting_game_model_axioms_def simple_voting_game_model_def 
-          subsetI subset_antisym simple_voting_game_model_axioms)
+      by (metis (no_types, lifting) split_pairs subset_antisym subset_iff svg_rule.simps)
     moreover have "\<exists>C' \<subseteq> V. p = svg_profile (V, \<F>) C' \<and> (C' \<union> {v} \<in> \<F>) \<noteq> (C' - {v} \<in> \<F>)"
       using swing
       by auto
@@ -496,8 +651,9 @@ proof (simp, safe)
       using coalition_is_svg_profile_preimg[of "C \<union> {v}" "(V, \<F>)"]
       by metis
     have neq: "?q v = ballot1"
+      using vot_v
       by simp
-        have "mod.aggregation (V, \<F>) p = rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) p"
+    have "mod.aggregation (V, \<F>) p = rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) p"
       by simp
     moreover have 
       "mod.aggregation (V, \<F>) ?q = rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) ?q"
@@ -514,9 +670,9 @@ proof (simp, safe)
       unfolding svg_rule.simps aggregation_method.simps
       by simp
     ultimately have "mod.aggregation (V, \<F>) p \<noteq> mod.aggregation (V, \<F>) ?q"
-      by satx
-    moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow> mod.ballots (V, \<F>)"
-      by simp
+      by auto
+    moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow>\<^sub>E mod.ballots (V, \<F>)"
+      by auto
     moreover have "p v \<noteq> ?q v"
       using neq False
       by metis
@@ -649,11 +805,11 @@ proof (unfold mod.result_based_transformation.simps, safe)
       by simp
     have "\<forall>v \<in> V. p v = ballot1 \<or> p v = ballot2"
       using prof_p rewrite_profiles[of V \<F>]
-      unfolding Pi_def
+      unfolding PiE_def Pi_def
       by simp
     moreover have "\<forall>v \<in> V. q v = ballot1 \<or> q v = ballot2"
       using prof_q rewrite_profiles[of V \<F>]
-      unfolding Pi_def
+      unfolding PiE_def Pi_def
       by simp
     ultimately have "(\<exists>v\<in>V. q v \<noteq> p v) \<Longrightarrow> preimg_in V p {ballot1} \<noteq> preimg_in V q {ballot1}"
       unfolding preimg_in.simps
@@ -718,7 +874,7 @@ interpretation boolean_svg:
 proof (unfold_locales, simp_all, safe)
   fix V :: "'a set" and \<F> :: "'a set set" and p :: "('a, bool) Profile"
   assume "p \<in> rule_voters (svg_rule True False True False (V, \<F>)) 
-                \<rightarrow> rule_ballots (svg_rule True False True False (V, \<F>))"
+                \<rightarrow>\<^sub>E rule_ballots (svg_rule True False True False (V, \<F>))"
   hence "rule (svg_rule True False True False (V, \<F>)) p \<in> {True, False}"
     by simp
   thus "rule (svg_rule True False True False (V, \<F>)) p

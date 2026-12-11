@@ -57,6 +57,18 @@ locale null_player_comparison =
         semantics1 :: "('\<alpha>, 'v, 'b, 'r) Voting_Rule_Transformation" and 
         semantics2 domain1 domain2 \<Phi>1 \<Phi>2 sv1 sv2
 
+(* TODO
+
+comparing ad hoc definitions on SVGs like
+
+fun np:: "'v Simple_Voting_Game set \<Rightarrow> ('v Simple_Voting_Game, 'v) Voting_Power \<Rightarrow> bool"
+  where "np \<Gamma> \<delta> = (\<forall>G \<in> \<Gamma>. \<forall>v \<in> svg_voters G. null_player G v \<longrightarrow> \<delta> G v = 0)"
+
+with parameterized definitions on SVGs like null_player_ax is currently not what 
+"axiom_equivalence" does; this would require another definition
+
+*)
+
 sublocale null_player_comparison \<subseteq> voting_power_axiom_comparison
   unfolding voting_power_axiom_comparison_def
   by (metis comp.voting_model_comparison_axioms 
@@ -203,7 +215,7 @@ next
   proof (simp, safe)
     fix m :: '\<beta> and n :: '\<beta> and p :: "('v, 'b) Profile" and v :: 'v and r :: 'r
     assume "m \<in> domain2" and "n \<in> domain2" and 
-      prof: "p \<in> comp.mod2.voters n \<rightarrow> comp.mod2.ballots n" and
+      prof: "p \<in> comp.mod2.voters n \<rightarrow>\<^sub>E comp.mod2.ballots n" and
       vot_v: "v \<in> comp.mod2.voters n" and 
       res: "r \<in> comp.mod2.results n" and
       eq_m_n_vot: "comp.mod2.voters m = comp.mod2.voters n" and

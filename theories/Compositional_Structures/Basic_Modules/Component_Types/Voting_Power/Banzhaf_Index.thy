@@ -9,6 +9,8 @@ section \<open>Banzhaf Index Definitions\<close>
 fun swing_vote_svg :: "'v set set \<Rightarrow> 'v \<Rightarrow> 'v set \<Rightarrow> ereal" where
   "swing_vote_svg \<F> v S = (if ((S \<union> {v}) \<in> \<F>) \<noteq> ((S - {v}) \<in> \<F>) then 1 else 0)"
 
+(* export_code swing_vote_svg in Haskell *)
+
 text \<open>
   First formulation of a Banzhaf index for simple voting games:
   Count the number of coalitions a voter can change by switching their vote and average over those.
@@ -225,7 +227,7 @@ proof -
     by simp
   finally show ?thesis
     by metis
-qed  
+qed
 
 text \<open>
   Note that this also holds for empty V since Isabelle defines 0/0 = 0 in the natural numbers.
@@ -359,6 +361,12 @@ fix
     by simp
 qed
 
+lemma eq_fin_ereals: 
+  fixes a :: ereal and b :: ereal
+  assumes "real_of_ereal a = real_of_ereal b" and "\<bar>a\<bar> < \<infinity>" and "\<bar>b\<bar> < \<infinity>"
+  shows "a = b"
+  using assms by auto
+
 theorem (in simple_voting_game_model) svg_banzhaf_sat_symmetry:
   "svg_sym_axiom.satisfies banzhaf_svg_1"
 proof (simp, safe)
@@ -378,16 +386,31 @@ fix
       using \<open>bij \<sigma>\<close> image_inj[of \<sigma>] inj_on_subset 
       unfolding bij_def
       by blast
-    have "finite (Pow V)"
+    have fin_powset: "finite (Pow V)"
       using True
       by simp
-    moreover have "\<forall>S. swing_vote_svg \<F> v S = of_bool (swing_vote_svg \<F> v S = 1)"
+    moreover have "\<forall>S. real_of_ereal (swing_vote_svg \<F> v S) = of_bool (swing_vote_svg \<F> v S = 1)"
+      by simp
+    ultimately have 
+      "(\<Sum> S \<in> Pow V. real_of_ereal (swing_vote_svg \<F> v S)) = 
+         card (Pow V \<inter> {x. swing_vote_svg \<F> v x = 1})"
+      using sum_of_bool_eq[of "Pow V" "\<lambda>S. swing_vote_svg \<F> v S = 1"]
+        of_bool_eq(1,2) one_ereal_def sum.cong sum_ereal zero_ereal_def
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow V. real_of_ereal (swing_vote_svg \<F> v S)) =
+        real_of_ereal (\<Sum> S \<in> Pow V. real_of_ereal (swing_vote_svg \<F> v S))"
+      by (metis (mono_tags, lifting) real_of_ereal.simps(1))
+    moreover have "\<bar>(\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S)\<bar> < \<infinity>"
+      using fin_powset by (simp add: sum_Inf)
+    moreover have "\<bar>card (Pow V \<inter> {x. swing_vote_svg \<F> v x = 1})\<bar> < \<infinity>"
       by simp
     ultimately have 
       "(\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S) = card (Pow V \<inter> {x. swing_vote_svg \<F> v x = 1})"
-      using sum_of_bool_eq[of "Pow V" "\<lambda>S. swing_vote_svg \<F> v S = 1"]
-        of_bool_eq(1,2) one_ereal_def sum.cong sum_ereal zero_ereal_def
-      sorry
+      using eq_fin_ereals[of "(\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S)"
+              "card (Pow V \<inter> {x. swing_vote_svg \<F> v x = 1})"] fin_powset
+      by (metis (no_types, lifting) ereal_infty_less(1) not_infty_ereal sum.cong sum_Inf
+          sum_real_of_ereal)
     moreover have 
       "Pow V \<inter> {x. swing_vote_svg \<F> v x = 1} = {S | S. S \<in> Pow V \<and> swing_vote_svg \<F> v S = 1}"
       by blast
@@ -412,21 +435,34 @@ fix
       by simp
     hence rewrite_1: "banzhaf_svg_1 (V, \<F>) v = (if v \<notin> V then 0 else (1/(2^(card V))) * 
       (card {S' | S'. S' \<subseteq> \<sigma> ` V \<and> swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S' = 1}))"
-      using True
-      by simp
-    have "finite (Pow (\<sigma> ` V))"
-      using True
-      by simp
-    moreover have "\<forall>S. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S = 
+      using True by simp
+    have fin_powset_img: "finite (Pow (\<sigma> ` V))"
+      using True by simp
+    moreover have "\<forall>S. real_of_ereal (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S) = 
       of_bool (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S = 1)" 
       (* TODO rewrite proof to make it less repetitive *)
       by simp
     ultimately have 
-      "(\<Sum> S \<in> Pow (\<sigma> ` V). swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S) = 
+      "(\<Sum> S \<in> Pow (\<sigma> ` V). real_of_ereal (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S)) = 
         card (Pow (\<sigma> ` V) \<inter> {x. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) x = 1})"
-      using sum_of_bool_eq[of "Pow (\<sigma> ` V)" "\<lambda>S. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S = 1"]
+      using sum_of_bool_eq[of "Pow (\<sigma> ` V)" 
+          "\<lambda>S. real_of_ereal (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S) = 1"]
         of_bool_eq(1,2) one_ereal_def sum.cong sum_ereal zero_ereal_def
-      sorry
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow (\<sigma> ` V). real_of_ereal (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S)) =
+        real_of_ereal (\<Sum> S \<in> Pow (\<sigma> ` V). (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S))"
+      by (metis (mono_tags, lifting) one_ereal_def real_of_ereal.simps(1) sum.cong sum_ereal
+          swing_vote_svg.simps zero_ereal_def)
+    moreover have "\<bar>(\<Sum> S \<in> Pow (\<sigma> ` V). swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S)\<bar> < \<infinity>"
+      using fin_powset_img by (simp add: sum_Inf)
+    moreover have "\<bar>card (Pow (\<sigma> ` V) \<inter> {x. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) x = 1})\<bar> < \<infinity>"
+      by simp
+    ultimately have "(\<Sum> S \<in> Pow (\<sigma> ` V). (swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S)) =
+      card (Pow (\<sigma> ` V) \<inter> {x. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) x = 1})"
+      using eq_fin_ereals[of "(\<Sum> S \<in> Pow (\<sigma> ` V). swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S)"
+        "card (Pow (\<sigma> ` V) \<inter> {x. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) x = 1})"]
+      by (metis (no_types, lifting) ereal_infty_less(1) ereal_real')
     moreover have 
       "Pow (\<sigma> ` V) \<inter> {x. swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) x = 1} = 
         {S | S. S \<in> Pow (\<sigma> ` V) \<and> swing_vote_svg {\<sigma> ` C | C. C \<in> \<F>} (\<sigma> v) S = 1}"
@@ -574,18 +610,33 @@ qed
 lemma (in simple_voting_game_model) svg_transfer_banzhaf_change:
   fixes p :: "('v, 'b) Profile" and r :: 'r and V :: "'v set" and \<F> :: "'v set set" and v :: 'v
   assumes 
-    "finite V" and
+    fin_V: "finite V" and
     prof: "p \<in> mod.profiles (V, \<F>)" and
-    "v \<in> svg_voters (V, \<F>)" and
-    "r \<in> svg_results (V, \<F>)" and
-    "r = result1 \<Longrightarrow> preimg_in V p {ballot1} \<notin> coalitions (V, \<F>)" and
-    "r = result2 \<Longrightarrow> preimg_in V p {ballot1} \<in> coalitions (V, \<F>)"
+    vot_v: "v \<in> svg_voters (V, \<F>)" and
+    res_r: "r \<in> svg_results (V, \<F>)" and
+    lose_res1: "r = result1 \<Longrightarrow> preimg_in V p {ballot1} \<notin> \<F>" and
+    win_res2: "r = result2 \<Longrightarrow> preimg_in V p {ballot1} \<in> \<F>"
   shows
     "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v =
-      (if svg_swing (V, \<F>) v p then -1 else 1) * 1 / 2^(card V)"
-proof (cases "r = result1", split if_splits, safe)
-  let ?C = "preimg_in V p {ballot1}"
+      (if svg_swing (V, \<F>) v p then -2 else 2) * 1 / 2^(card V)"
+proof (split if_splits, safe)
   let ?G' = "result_transform_svg p r (V, \<F>)"
+  let ?C = "preimg_in V p {ballot1}"
+  have fin_pow: "finite (Pow V)"
+    using assms by simp
+  have in_pow: "?C \<union> {v} \<in> Pow V"
+    using assms by auto
+  have in_pow': "?C - {v} \<in> Pow V - {?C \<union> {v}}"
+    by auto
+  have no_swing: "\<forall>S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. S \<union> {v} \<noteq> ?C \<and> S - {v} \<noteq> ?C"
+    by auto
+  have "\<forall>S. swing_vote_svg \<F> v S \<ge> 0"
+    by simp
+  hence non_neg: "\<forall>X. 0 \<le> (\<Sum> S \<in> X. swing_vote_svg \<F> v S)"
+    using swing_vote_svg.simps[of \<F> v]
+    by (metis sum_nonneg)
+  have fin_sum: "\<bar>(\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)\<bar> < \<infinity>"
+    by (simp add: sum_Inf)
   have "r = result1 \<Longrightarrow> ?C \<in> coalitions ?G'"
     by simp
   moreover have "r = result2 \<Longrightarrow> ?C \<notin> coalitions ?G'"
@@ -604,87 +655,231 @@ proof (cases "r = result1", split if_splits, safe)
   moreover have \<F>'_def: "\<F>' \<in> {\<F> \<union> {?C}, \<F> - {?C}}"
     using rewrite result_transform_svg.simps[of p r V \<F>]
     unfolding Let_def
-    by (metis insert_iff snd_eqD)
+    by (metis (lifting) inf_sup_aci(5) insertI2 insert_def 
+          singleton_iff split_pairs2 sup_bot.right_neutral)
   ultimately have eq_other_coalitions: "\<forall>C. C \<noteq> ?C \<longrightarrow> (C \<in> \<F> \<longleftrightarrow> C \<in> \<F>')"
     by blast
   {
-    assume "r = result1"
-    hence elt: "?C \<in> \<F>'"
-      using assms win_change
+    assume swing: "svg_swing (V, \<F>) v p"
+    hence "\<exists>C \<subseteq> V. swing_coalition (V, \<F>) v C \<and> p = svg_profile (V, \<F>) C"
+      unfolding svg_swing.simps svg_swings.simps
+      by auto
+    moreover have "\<forall>C \<subseteq> V. p = svg_profile (V, \<F>) C \<longrightarrow> C = preimg_in V p {ballot1}"
+      using coalition_is_svg_profile_preimg svg_voters_fst by (metis fst_eqD)
+    ultimately have "swing_coalition (V, \<F>) v ?C \<and> p = svg_profile (V, \<F>) ?C"
+      using swing coalition_is_svg_profile_preimg[of "preimg_in V p {ballot1}" "(V, \<F>)"]
+      unfolding svg_swing.simps svg_swings.simps
+      by metis
+    hence sw_\<F>: "((?C \<union> {v}) \<in> \<F>) \<noteq> ((?C - {v}) \<in> \<F>)"
       by simp
-    {
-      assume swing: "svg_swing (V, \<F>) v p"
-      hence "\<exists>C \<subseteq> V. p = svg_profile (V, \<F>) C"
-        unfolding svg_swing.simps svg_swings.simps svg_profile.simps swing_coalition.simps
-        by auto
-      hence "\<forall>v. v \<notin> V \<longrightarrow> p v = ballot2"
-        by auto
-      hence neq: "((?C \<union> {v}) \<in> \<F>) \<noteq> ((?C - {v}) \<in> \<F>)"
-        using swing profile_swing_iff_coalition_swing[of p V \<F> v, OF prof]
-        unfolding svg_swing.simps svg_swings.simps swing_coalition.simps
-        by presburger
-      moreover have "?C \<in> {?C \<union> {v}, ?C - {v}}"
-        by auto
-      ultimately have "((?C \<union> {v}) \<in> \<F>') = ((?C - {v}) \<in> \<F>')"
-        using win_change \<F>'_def eq_other_coalitions insertE 
-        by auto
-      hence sw_preimg_\<F>': "swing_vote_svg \<F>' v ?C = 0"
-        by simp
-      moreover have sw_preimg_\<F>: "swing_vote_svg \<F> v ?C = 1" 
-        using neq by simp
-      moreover have 
-        "banzhaf_svg_1 ?G' v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F>' v S)"
-        using assms rewrite 
-        by simp
-      moreover have 
-        "... = (1/(2^(card V))) * (swing_vote_svg \<F>' v (?C \<union> {v}))
-          + (1/(2^(card V))) * (swing_vote_svg \<F>' v (?C - {v}))
-          + (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F>' v S)"
-        sorry
-      moreover have 
-        "\<forall>S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F>' v S = swing_vote_svg \<F> v S"
-        using eq_other_coalitions
-        sorry
-      ultimately have bz': "banzhaf_svg_1 ?G' v = 
-        (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
-        by simp
-      have "banzhaf_svg_1 (V, \<F>) v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S)"
-        using assms
-        by simp
-      also have "... = (1/(2^(card V))) * (swing_vote_svg \<F> v (?C \<union> {v}))
-        + (1/(2^(card V))) * (swing_vote_svg \<F> v (?C - {v}))
-        + (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
-        sorry
-      also have "... = (1/(2^(card V))) * 2
-        + (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
-        using sw_preimg_\<F>'
-        sorry
-      finally have "banzhaf_svg_1 (V, \<F>) v = (1/(2^(card V))) * 2
-        + (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
-        by simp
-      hence "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = - (1/(2^(card V))) * 2"
-        using bz'
-        sorry
-      thus "banzhaf_svg_1 (result_transform_svg p result1 (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v 
-        = - 1 * 1 / 2 ^ card V"
-        sorry
-      next
-    }
-    {
-      assume "\<not> svg_swing (V, \<F>) v p"
-      thus "banzhaf_svg_1 (result_transform_svg p result1 (V, \<F>)) v - 
-        banzhaf_svg_1 (V, \<F>) v = 1 * 1 / 2 ^ card V"
-        sorry
-    }
+    hence cases:
+      "(?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<notin> \<F>) \<or> (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<in> \<F>) \<or>
+        (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<in> \<F>) \<or> (?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<notin> \<F>)"
+      by blast
+    moreover have neq: "?C \<union> {v} \<noteq> ?C - {v}"
+      by blast
+    ultimately have "?C = ?C \<union> {v} \<longrightarrow>
+        ((?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<notin> \<F> \<and> ?C \<union> {v} \<notin> \<F>' \<and> (?C - {v}) \<notin> \<F>') \<or> 
+          (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<in> \<F> \<and> ?C \<union> {v} \<in> \<F>' \<and> (?C - {v}) \<in> \<F>'))"
+      using win_change \<F>'_def eq_other_coalitions
+      by (metis (no_types, lifting))
+    moreover have "?C = ?C - {v} \<longrightarrow>
+        ((?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<in> \<F> \<and> ?C \<union> {v} \<notin> \<F>' \<and> (?C - {v}) \<notin> \<F>') \<or> 
+          (?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<notin> \<F> \<and> ?C \<union> {v} \<in> \<F>' \<and> (?C - {v}) \<in> \<F>'))"
+      using win_change \<F>'_def eq_other_coalitions neq cases
+      by (metis (no_types, lifting))
+    moreover have "?C \<in> {?C \<union> {v}, ?C - {v}}"
+      by blast
+    ultimately have "((?C \<union> {v}) \<in> \<F>') = ((?C - {v}) \<in> \<F>')"
+      by blast
+    hence sw_preimg_\<F>': "swing_vote_svg \<F>' v (?C \<union> {v}) = 0 \<and> swing_vote_svg \<F>' v (?C - {v}) = 0"
+      by simp
+    moreover have sw_preimg_\<F>: 
+      "swing_vote_svg \<F> v (?C \<union> {v}) = 1 \<and> swing_vote_svg \<F> v (?C - {v}) = 1" 
+      using sw_\<F> by simp
+    moreover have
+      "banzhaf_svg_1 ?G' v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F>' v S)"
+      using assms rewrite 
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow V. swing_vote_svg \<F>' v S) = (swing_vote_svg \<F>' v (?C \<union> {v}))
+        + (\<Sum> S \<in> Pow V - {?C \<union> {v}}. swing_vote_svg \<F>' v S)"
+      using Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V" "?C \<union> {v}" "swing_vote_svg \<F>' v", OF fin_pow in_pow]
+      by metis
+    moreover have "... = (swing_vote_svg \<F>' v (?C \<union> {v})) + (swing_vote_svg \<F>' v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}}) - {?C - {v}}. swing_vote_svg \<F>' v S)"
+      using fin_pow Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V - {?C \<union> {v}}" "?C - {v}" "swing_vote_svg \<F>' v", OF _ in_pow']
+      by (metis (no_types, lifting) add.assoc finite_Diff)
+    moreover have "... = (swing_vote_svg \<F>' v (?C \<union> {v})) + (swing_vote_svg \<F>' v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}, ?C - {v}}). swing_vote_svg \<F>' v S)"
+      by (metis Diff_insert2)
+    moreover have 
+      "\<forall>S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F>' v S = swing_vote_svg \<F> v S"
+      using eq_other_coalitions no_swing
+      by simp
+    ultimately have bz': "banzhaf_svg_1 ?G' v = 
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      by simp
+    have "banzhaf_svg_1 (V, \<F>) v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S)"
+      using assms
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S) = (swing_vote_svg \<F> v (?C \<union> {v}))
+        + (\<Sum> S \<in> Pow V - {?C \<union> {v}}. swing_vote_svg \<F> v S)"
+      using Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V" "?C \<union> {v}" "swing_vote_svg \<F> v", OF fin_pow in_pow]
+      by metis
+    moreover have "... = (swing_vote_svg \<F> v (?C \<union> {v})) + (swing_vote_svg \<F> v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}}) - {?C - {v}}. swing_vote_svg \<F> v S)"
+      using fin_pow Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V - {?C \<union> {v}}" "?C - {v}" "swing_vote_svg \<F> v", OF _ in_pow']
+      by (metis (no_types, lifting) add.assoc finite_Diff)
+    moreover have "... = (swing_vote_svg \<F> v (?C \<union> {v})) + (swing_vote_svg \<F> v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}, ?C - {v}}). swing_vote_svg \<F> v S)"
+      by (metis Diff_insert2)
+    moreover have "... = 2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      using sw_\<F> by simp
+    ultimately have "banzhaf_svg_1 (V, \<F>) v =
+      (1/(2^(card V))) * (2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S))"
+      by metis
+    moreover have "... = (1/(2^(card V))) * 2 +
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      using non_neg ereal_right_distrib[of 
+              2 "(\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"]
+      by simp
+    ultimately have "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v =
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - ((1/(2^(card V))) * 2
+        + (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S))"
+      using bz'
+      by metis
+    also have "... = 
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - (1/(2^(card V))) * 2
+        - (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      using fin_sum
+      by (simp add: ereal_diff_add_eq_diff_diff_swap)
+    also have "... = 
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - (1/(2^(card V))) * 2"
+      using diff_diff_commute_ereal by blast
+    also have "... = 0 - (1/(2^(card V))) * 2"
+      using fin_sum
+      by auto
+    finally have "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = - (1/(2^(card V))) * 2"
+      by simp
+    thus
+      "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v 
+        = - 2 * 1 / 2 ^ card V"
+      by simp
   }
-  next
-    assume "r \<noteq> result1"
-    thus "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v = 
-      (if svg_swing (V, \<F>) v p then - 1 else 1) * 1 / 2 ^ card V"
-      sorry
-  qed
+  {
+    assume "\<not> svg_swing (V, \<F>) v p"
+    hence "\<not> swing_coalition (V, \<F>) v ?C"
+      using profile_is_preimg_svg_profile[of p V \<F>, OF prof] by simp
+    hence no_sw_\<F>: "((?C \<union> {v}) \<in> \<F>) = ((?C - {v}) \<in> \<F>)"
+      using in_pow by simp
+    hence cases:
+      "(?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<in> \<F>) \<or> (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<notin> \<F>)"
+      by blast
+    moreover have neq: "?C \<union> {v} \<noteq> ?C - {v}"
+      by blast
+    ultimately have "?C = ?C \<union> {v} \<longrightarrow>
+        ((?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<in> \<F> \<and> ?C \<union> {v} \<notin> \<F>' \<and> (?C - {v}) \<in> \<F>') \<or> 
+          (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<notin> \<F> \<and> ?C \<union> {v} \<in> \<F>' \<and> (?C - {v}) \<notin> \<F>'))"
+      using win_change \<F>'_def eq_other_coalitions
+      by (metis (no_types, lifting))
+    moreover have "?C = ?C - {v} \<longrightarrow>
+        ((?C \<union> {v} \<in> \<F> \<and> (?C - {v}) \<in> \<F> \<and> ?C \<union> {v} \<in> \<F>' \<and> (?C - {v}) \<notin> \<F>') \<or> 
+          (?C \<union> {v} \<notin> \<F> \<and> (?C - {v}) \<notin> \<F> \<and> ?C \<union> {v} \<notin> \<F>' \<and> (?C - {v}) \<in> \<F>'))"
+      using win_change \<F>'_def eq_other_coalitions neq cases
+      by (metis (no_types, lifting))
+    moreover have "?C \<in> {?C \<union> {v}, ?C - {v}}"
+      by blast
+    ultimately have "((?C \<union> {v}) \<in> \<F>') \<noteq> ((?C - {v}) \<in> \<F>')"
+      by blast
+    hence sw_preimg_\<F>': "swing_vote_svg \<F>' v (?C \<union> {v}) = 1 \<and> swing_vote_svg \<F>' v (?C - {v}) = 1"
+      by simp
+    moreover have sw_preimg_\<F>: 
+      "swing_vote_svg \<F> v (?C \<union> {v}) = 0 \<and> swing_vote_svg \<F> v (?C - {v}) = 0" 
+      using no_sw_\<F> by simp
+    moreover have 
+      "banzhaf_svg_1 ?G' v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F>' v S)"
+      using assms rewrite 
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow V. swing_vote_svg \<F>' v S) = (swing_vote_svg \<F>' v (?C \<union> {v}))
+        + (\<Sum> S \<in> Pow V - {?C \<union> {v}}. swing_vote_svg \<F>' v S)"
+      using Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V" "?C \<union> {v}" "swing_vote_svg \<F>' v", OF fin_pow in_pow]
+      by metis
+    moreover have "... = (swing_vote_svg \<F>' v (?C \<union> {v})) + (swing_vote_svg \<F>' v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}}) - {?C - {v}}. swing_vote_svg \<F>' v S)"
+      using fin_pow Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V - {?C \<union> {v}}" "?C - {v}" "swing_vote_svg \<F>' v", OF _ in_pow']
+      by (metis (no_types, lifting) add.assoc finite_Diff)
+    moreover have "... = (swing_vote_svg \<F>' v (?C \<union> {v})) + (swing_vote_svg \<F>' v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}, ?C - {v}}). swing_vote_svg \<F>' v S)"
+      by (metis Diff_insert2)
+    moreover have 
+      "\<forall>S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F>' v S = swing_vote_svg \<F> v S"
+      using eq_other_coalitions no_swing
+      by simp
+    ultimately have bz': "banzhaf_svg_1 ?G' v = 
+      (1/(2^(card V))) * (2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S))"
+      by simp
+    have "banzhaf_svg_1 (V, \<F>) v = (1/(2^(card V))) * (\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S)"
+      using assms
+      by simp
+    moreover have 
+      "(\<Sum> S \<in> Pow V. swing_vote_svg \<F> v S) = (swing_vote_svg \<F> v (?C \<union> {v}))
+        + (\<Sum> S \<in> Pow V - {?C \<union> {v}}. swing_vote_svg \<F> v S)"
+      using Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V" "?C \<union> {v}" "swing_vote_svg \<F> v", OF fin_pow in_pow]
+      by metis
+    moreover have "... = (swing_vote_svg \<F> v (?C \<union> {v})) + (swing_vote_svg \<F> v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}}) - {?C - {v}}. swing_vote_svg \<F> v S)"
+      using fin_pow Groups_Big.comm_monoid_add_class.sum.remove[
+              of "Pow V - {?C \<union> {v}}" "?C - {v}" "swing_vote_svg \<F> v", OF _ in_pow']
+      by (metis (no_types, lifting) add.assoc finite_Diff)
+    moreover have "... = (swing_vote_svg \<F> v (?C \<union> {v})) + (swing_vote_svg \<F> v (?C - {v}))
+        + (\<Sum> S \<in> (Pow V - {?C \<union> {v}, ?C - {v}}). swing_vote_svg \<F> v S)"
+      by (metis Diff_insert2)
+    moreover have "... = (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      using no_sw_\<F> by simp
+    ultimately have "banzhaf_svg_1 (V, \<F>) v = 
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      by metis
+    hence "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 
+      (1/(2^(card V))) * (2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)) -
+      (1/(2^(card V))) * (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+      using bz'
+      by simp
+    also have "... = (1/(2^(card V))) * 
+      (2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S))"
+      using fin_sum ereal_distrib_minus_left[of 
+          "2 + (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)"
+          "(\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)" "1/(2^(card V))"]
+      by auto
+    also have "... = (1/(2^(card V))) * 
+      (2 + ((\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)
+        - (\<Sum> S \<in> Pow V - {?C \<union> {v}, ?C - {v}}. swing_vote_svg \<F> v S)))"
+      using add_diff_eq_ereal 
+      by presburger
+    also have "... = (1/(2^(card V))) * (2 + 0)"
+      using ereal_infty_less(1) ereal_x_minus_x fin_sum by presburger
+    also have "... = (1/(2^(card V))) * 2"
+      by simp
+    finally show "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 2 * 1 / 2 ^ card V"
+      by simp
+  }
+qed
     
-(* TODO with the current formlation, the transfer axiom is satisfied outside of monotone SVGs;
+(* TODO with the current formulation, the transfer axiom is satisfied outside of monotone SVGs;
     that good or bad or meh? *)
 
 theorem (in simple_voting_game_model) svg_banzhaf_sat_transfer:
@@ -710,25 +905,51 @@ proof (unfold svg_tf_axiom.satisfies.simps mod.transfer_ax.simps, safe)
   let ?G' = "result_transform_svg p r (V, \<F>)"
   let ?G'' = "result_transform_svg p r (V', \<F>')"
   let ?C = "preimg_in V p {ballot1}"
+  have "v \<in> V" using vot by simp
+  have cases: "?C \<in> {?C - {v}, ?C \<union> {v}}" by blast
   have "mod.aggregation (V, \<F>) p = mod.aggregation (V', \<F>') p"
     using eq_res svg_tf_axiom.transfer_axiom_axioms
     unfolding transfer_axiom_def transfer_axiom_axioms_def mod.profile_reachability.simps
     by simp
+  moreover have "mod.aggregation (V, \<F>) (v_switch p v) = mod.aggregation (V', \<F>') (v_switch p v)"
+    using eq_res svg_tf_axiom.transfer_axiom_axioms
+    unfolding transfer_axiom_def transfer_axiom_axioms_def mod.profile_reachability.simps
+    by simp
   moreover have 
-    "mod.aggregation (V, \<F>) p = (if (preimg_in V p {ballot1} \<in> \<F>) then result1 else result2)"
+    "mod.aggregation (V, \<F>) p = (if (?C \<in> \<F>) then result1 else result2)"
+    by simp
+  moreover have 
+    "mod.aggregation (V, \<F>) (v_switch p v) = 
+      (if (preimg_in V (v_switch p v) {ballot1} \<in> \<F>) then result1 else result2)"
     by simp
   moreover have 
     "mod.aggregation (V', \<F>') p = (if (preimg_in V' p {ballot1} \<in> \<F>') then result1 else result2)"
     by simp
-  moreover have "preimg_in V' p {ballot1} = ?C"
-    using eq_V_V'
+  moreover have "mod.aggregation (V', \<F>') (v_switch p v) = 
+    (if (preimg_in V' (v_switch p v) {ballot1} \<in> \<F>') then result1 else result2)"
     by simp
-  moreover have "result1 \<noteq> result2"
+  moreover have "{?C, preimg_in V (v_switch p v) {ballot1}} = {?C \<union> {v}, ?C - {v}}"
+    using v_switch_cases[of v V p] \<open>v \<in> V\<close>
+    by blast
+  moreover have neq_res: "result1 \<noteq> result2"
     using simple_voting_game_model_axioms
     unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
     by meson
-  ultimately have eq_winning_coalitions: "?C \<in> \<F> \<longleftrightarrow> ?C \<in> \<F>'"
+  ultimately have eq_winning_coalitions_p:
+    "((?C - {v}) \<in> \<F> \<longleftrightarrow> (?C - {v}) \<in> \<F>') \<and> ((?C \<union> {v}) \<in> \<F> \<longleftrightarrow> (?C \<union> {v}) \<in> \<F>')"
+    using eq_V_V' by (metis doubleton_eq_iff fst_eqD svg_rule.simps)
+  hence eq_swing_coalitions: "swing_coalition (V, \<F>) v ?C \<longleftrightarrow> swing_coalition (V', \<F>') v ?C"
+    using eq_V_V' by auto
+  moreover have "svg_swing (V, \<F>) v p \<longleftrightarrow> swing_coalition (V, \<F>) v ?C"
+    using profile_is_preimg_svg_profile[of p V \<F>, OF prof] 
+      swing_profile_is_swing[of "(V, \<F>)" v ?C] coalition_of_swing_profile_is_swing[of V \<F> v p]
     by metis
+  moreover have "svg_swing (V', \<F>') v p \<longleftrightarrow> swing_coalition (V', \<F>') v ?C"
+    using profile_is_preimg_svg_profile[of p V' \<F>'] eq_V_V' prof
+      swing_profile_is_swing[of "(V', \<F>')" v ?C] coalition_of_swing_profile_is_swing[of V' \<F>' v p]
+    by auto
+  ultimately have eq_swings: "svg_swing (V, \<F>) v p \<longleftrightarrow> svg_swing (V', \<F>') v p"
+    by simp
   have eq_vot: "svg_voters ?G' = V"
     unfolding result_transform_svg.simps Let_def
     by simp
@@ -736,45 +957,121 @@ proof (unfold svg_tf_axiom.satisfies.simps mod.transfer_ax.simps, safe)
     unfolding result_transform_svg.simps Let_def
     using eq_V_V'
     by simp
-  show
-    "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 
-      banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v"
+  show "banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 
+    banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v"
   proof (cases "r = result1")
     case True
-    hence "?G' = (V, \<F> \<union> {?C})"
+    hence rewrite1: "?G' = (V, \<F> \<union> {?C})"
       by simp
-    have "?G'' = (V, \<F>' \<union> {?C})"
+    have rewrite2: "?G'' = (V, \<F>' \<union> {?C})"
       using eq_V_V' True
       by simp
-    with True show ?thesis
+    show ?thesis
     proof (cases "?C \<in> \<F>")
-      show ?thesis
-        using prof vot res svg_transfer_banzhaf_no_change[of p V \<F> v r]
-              svg_transfer_banzhaf_no_change[of p V \<F>' v r]
-        sorry
+      case True
+      hence "result_transform_svg p r (V, \<F>) = (V, \<F>)"
+        using \<open>r = result1\<close> neq_res 
+        by auto
+      hence "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v = banzhaf_svg_1 (V, \<F>) v"
+        by metis
+      hence eq_0: "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v = 0"
+        using banzhaf_svg_finite[of V \<F> v]
+        by simp
+      from eq_winning_coalitions_p have "\<forall>X \<in> {?C - {v}, ?C \<union> {v}}. X \<in> \<F> \<longleftrightarrow> X \<in> \<F>'"
+        by simp
+      with True have "?C \<in> \<F>'"
+        using cases by blast      
+      hence "result_transform_svg p r (V', \<F>') = (V', \<F>')" (* TODO proof is repetitive *)
+        using \<open>r = result1\<close> neq_res eq_V_V'
+        by auto
+      hence "banzhaf_svg_1 (result_transform_svg p r (V', \<F>')) v = banzhaf_svg_1 (V', \<F>') v"
+        by metis
+      hence 
+        "banzhaf_svg_1 (result_transform_svg p r (V', \<F>')) v - banzhaf_svg_1 (V', \<F>') v = 0"
+        using banzhaf_svg_finite[of V' \<F>' v]
+        by simp
+      thus ?thesis 
+        using eq_0
+        by simp
     next
       case False
-      hence "?C \<notin> \<F>'"
-        using eq_winning_coalitions
-        by meson
-      
-      then show ?thesis sorry
+      hence pre1: "r = result1 \<Longrightarrow> ?C \<notin> \<F>"
+        by simp
+      moreover have pre2: "r = result2 \<Longrightarrow> ?C \<in> \<F>"
+        using \<open>r = result1\<close> neq_res by simp
+      ultimately have fin_diff1:
+        "finite V \<Longrightarrow> banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v =
+          (if svg_swing (V, \<F>) v p then - 2 else 2) * 1 / 2 ^ card V"
+        using svg_transfer_banzhaf_change[of V p \<F> v r] prof vot res
+        by simp
+      from eq_winning_coalitions_p have eq_wins: "\<forall>X \<in> {?C - {v}, ?C \<union> {v}}. X \<in> \<F> \<longleftrightarrow> X \<in> \<F>'"
+        by simp 
+      hence "r = result1 \<Longrightarrow> ?C \<notin> \<F>'"
+        using cases pre1 eq_winning_coalitions_p by metis
+      moreover have "r = result2 \<Longrightarrow> ?C \<in> \<F>'"
+        using cases eq_wins pre2 eq_winning_coalitions_p by metis
+      ultimately have fin_diff2:
+        "finite V \<Longrightarrow> banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v =
+          (if svg_swing (V', \<F>') v p then - 2 else 2) * 1 / 2 ^ card V'"
+        using svg_transfer_banzhaf_change[of V' p \<F>' v r] prof vot res eq_V_V' eq_R_R' eq_B_B'
+        by simp
+      hence fin_eq: "finite V \<Longrightarrow> banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 
+        banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v"
+        using eq_swings eq_V_V' fin_diff1
+        by simp
+      moreover have "\<not> finite V \<Longrightarrow>
+        banzhaf_svg_1 ?G' v = 0 \<and> banzhaf_svg_1 (V, \<F>) v = 0 \<and>
+        banzhaf_svg_1 ?G'' v = 0 \<and> banzhaf_svg_1 (V', \<F>') v = 0"
+        using eq_V_V' rewrite1 rewrite2
+        by (metis fst_eqD infinite_voter_set_zero_banzhaf svg_rule.simps)
+      ultimately show ?thesis 
+        by metis
     qed
   next
     case False
-    hence "?G' = (V, \<F> - {?C})"
+    hence rewrite1: "?G' = (V, \<F> - {?C})"
       by simp
-    have "?G'' = (V, \<F>' - {?C})"
+    have rewrite2: "?G'' = (V, \<F>' - {?C})"
       using eq_V_V' False
       by simp
     have "r = result2"
       using False res simple_voting_game_model_axioms
       unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
       by simp
-    thus ?thesis
+    show ?thesis
     proof (cases "?C \<in> \<F>")
       case True
-      then show ?thesis sorry
+      hence pre1: "r = result1 \<Longrightarrow> ?C \<notin> \<F>"
+        using \<open>r = result2\<close> neq_res by simp
+      moreover have pre2: "r = result2 \<Longrightarrow> ?C \<in> \<F>"
+        using True by simp
+      ultimately have fin_diff1:
+        "finite V \<Longrightarrow> banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v =
+          (if svg_swing (V, \<F>) v p then - 2 else 2) * 1 / 2 ^ card V"
+        using svg_transfer_banzhaf_change[of V p \<F> v r] prof vot res
+        by simp
+      from eq_winning_coalitions_p have eq_wins: "\<forall>X \<in> {?C - {v}, ?C \<union> {v}}. X \<in> \<F> \<longleftrightarrow> X \<in> \<F>'"
+        by simp
+      have "r = result1 \<Longrightarrow> ?C \<notin> \<F>'"
+        using pre1 cases eq_winning_coalitions_p False by metis
+      moreover have "r = result2 \<Longrightarrow> ?C \<in> \<F>'"
+        using pre2 cases eq_wins eq_winning_coalitions_p by metis
+      ultimately have fin_diff2:
+        "finite V \<Longrightarrow> banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v =
+          (if svg_swing (V', \<F>') v p then - 2 else 2) * 1 / 2 ^ card V'"
+        using svg_transfer_banzhaf_change[of V' p \<F>' v r] prof vot res eq_V_V' eq_R_R' eq_B_B'
+        by simp
+      hence fin_eq: "finite V \<Longrightarrow> banzhaf_svg_1 ?G' v - banzhaf_svg_1 (V, \<F>) v = 
+        banzhaf_svg_1 ?G'' v - banzhaf_svg_1 (V', \<F>') v"
+        using eq_swings eq_V_V' fin_diff1
+        by simp
+      moreover have "\<not> finite V \<Longrightarrow>
+        banzhaf_svg_1 ?G' v = 0 \<and> banzhaf_svg_1 (V, \<F>) v = 0 \<and>
+        banzhaf_svg_1 ?G'' v = 0 \<and> banzhaf_svg_1 (V', \<F>') v = 0"
+        using eq_V_V' rewrite1 rewrite2
+        by (metis fst_eqD infinite_voter_set_zero_banzhaf svg_rule.simps)
+      ultimately show ?thesis 
+        by metis
     next
       case False
       hence "result_transform_svg p r (V, \<F>) = (V, \<F>)"
@@ -785,9 +1082,10 @@ proof (unfold svg_tf_axiom.satisfies.simps mod.transfer_ax.simps, safe)
       hence eq_0: "banzhaf_svg_1 (result_transform_svg p r (V, \<F>)) v - banzhaf_svg_1 (V, \<F>) v = 0"
         using banzhaf_svg_finite[of V \<F> v]
         by simp
-      from False have "?C \<notin> \<F>'"
-        using eq_winning_coalitions
-        by blast
+      from eq_winning_coalitions_p have eq_wins: "\<forall>X \<in> {?C - {v}, ?C \<union> {v}}. X \<in> \<F> \<longleftrightarrow> X \<in> \<F>'"
+        by simp
+      with False have "?C \<notin> \<F>'"
+        using eq_winning_coalitions_p cases by blast
       hence "result_transform_svg p r (V', \<F>') = (V', \<F>')" (* TODO proof is repetitive *)
         using \<open>r = result2\<close> \<open>result1 \<noteq> result2\<close> eq_V_V'
         by auto
@@ -895,13 +1193,13 @@ proof (simp, safe, rule banzhaf_gte_0)
     by simp
   moreover have "card (Pow V) = card (svg_profile (V, \<F>) ` Pow V)"
   proof -
-    have "\<forall>S\<in>Pow V. \<forall>S'\<in>Pow V. S \<noteq> S' \<longrightarrow> (\<exists>v \<in> S. v \<notin> S') \<or> (\<exists>v \<in> S'. v \<notin> S)"
+    have "\<forall>S \<in> Pow V. \<forall>S' \<in> Pow V. S \<noteq> S' \<longrightarrow> (\<exists>v \<in> S. v \<notin> S') \<or> (\<exists>v \<in> S'. v \<notin> S)"
       by blast
     hence "\<forall>S\<in>Pow V. \<forall>S'\<in>Pow V. S \<noteq> S' \<longrightarrow> 
       (\<exists>v. svg_profile (V, \<F>) S v = ballot1 \<and> svg_profile (V, \<F>) S' v = ballot2) \<or> 
       (\<exists>v. svg_profile (V, \<F>) S' v = ballot1 \<and> svg_profile (V, \<F>) S v = ballot2)"
       unfolding svg_profile.simps
-      by metis
+      by auto
     hence "\<forall>S\<in>Pow V. \<forall>S'\<in>Pow V. S \<noteq> S' \<longrightarrow> (\<exists>v. svg_profile (V, \<F>) S v \<noteq> svg_profile (V, \<F>) S' v)"
       using finite_simple_voting_game_model_axioms
       unfolding finite_simple_voting_game_model_def simple_voting_game_model_def 
