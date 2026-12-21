@@ -6,11 +6,11 @@ begin
 
 section \<open>Voting Model Comparison\<close>
 
-\<comment> \<open>
-  To compare two voting models, we fix them and a notion of two objects being equivalent, 
+text \<open>
+  To compare two voting models, we fix them and a notion of two structures being equivalent, 
   that is, representing the same voting system.
-  We require that any two objects that represent
-  the same voting system are associated with the same aggregation method and the same sets of 
+  We require that any two objects that represent the same voting system are associated with 
+  the same aggregation method and the same sets of 
   eligible voters, ballots and results, respectively.
   Note that requiring equality instead of bijections might be rather strict. 
   However, since bijections only represent renaming, we just require the same names for simplicity.
@@ -26,6 +26,12 @@ locale voting_model_comparison =
     equivalence_relation: 
       "\<forall>a \<in> X1. \<forall>b \<in> X2. model_equivalence a b \<longrightarrow> semantics1 a = semantics2 b"
 
+text \<open>
+  Two domains are equivalent if every structure in one domain has at least one 
+  corresponding (equivalent) structure in the other. 
+  Intuitively, this expresses that any situation that can be expressed in one model 
+  can also be expressed in the other model.
+\<close>
 definition (in voting_model_comparison) domain_equivalence :: bool where
   "domain_equivalence \<equiv> 
     (\<forall>x1 \<in> X1. \<exists>x2 \<in> X2. model_equivalence x1 x2) \<and> (\<forall>x2 \<in> X2. \<exists>x1 \<in> X1. model_equivalence x1 x2)"

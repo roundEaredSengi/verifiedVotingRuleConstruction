@@ -143,11 +143,13 @@ fun (in voting_model) profile_reachability :: "('\<tau>, 'v, 'b) Profile_Reachab
     (\<forall>m \<in> voting_structures. \<forall>p \<in> profiles m. \<forall>v \<in> voters m. p \<in> \<beta> p v \<and> \<beta> p v \<subseteq> profiles m)"
 
 text \<open>
-  Whenever two models behave the same on profiles impacted by p, 
+  Whenever two structures behave the same on profiles impacted by p, 
   the power shift caused by result-transforming p into r should be 
-  equal for both models as well.
+  equal for both structures as well.
+
   When they do not behave the same, we make no requirements.
 \<close>
+(* TODO where to put the precondition that both result-transforms are in the domain? *)
 fun (in voting_model) transfer_ax :: 
   "('\<tau>, 'v, 'b, 'r) Result_Transform \<Rightarrow> ('\<tau>, 'v, 'b) Profile_Reachability \<Rightarrow> 
     ('\<tau>, 'v) Voting_Power_Axiom" where
