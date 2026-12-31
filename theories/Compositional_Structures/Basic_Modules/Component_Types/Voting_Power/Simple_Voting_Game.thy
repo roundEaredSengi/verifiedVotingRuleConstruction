@@ -21,9 +21,11 @@ abbreviation coalitions :: "'v Simple_Voting_Game \<Rightarrow> 'v set set" wher
 (* remove ballot2? *)
 (* explain that people who do not vote ballot1 vote ballot2 *)
 fun aggregation_method :: 
-  "'b \<Rightarrow> 'b \<Rightarrow> 'r \<Rightarrow> 'r \<Rightarrow> 'v Simple_Voting_Game \<Rightarrow> (('v \<Rightarrow> 'b) \<Rightarrow> 'r)" where
+  "'b \<Rightarrow> 'b \<Rightarrow> 'r \<Rightarrow> 'r \<Rightarrow> 'v Simple_Voting_Game \<Rightarrow> ('v, 'b, 'r) Aggregation_Method" where
   "aggregation_method ballot1 ballot2 result1 result2 (V, \<F>) p = 
-    (if (preimg_in V p {ballot1} \<in> \<F>) then result1 else result2)"
+    (if (p \<in> extensional_funcset V {ballot1, ballot2}) then 
+      (if (preimg_in V p {ballot1} \<in> \<F>) then result1 else result2)
+      else undefined)"
 
 definition valid_simple_voting_games :: "'v Simple_Voting_Game set" where
   "valid_simple_voting_games = {G | G. snd G \<subseteq> Pow (fst G)}"
@@ -61,6 +63,7 @@ context simple_voting_game_model
 begin
 
 abbreviation "svg_sem \<equiv> svg_rule ballot1 ballot2 result1 result2"
+abbreviation "svg_domain \<equiv> S"
 
 abbreviation "svg_voters \<equiv> rule_voters \<circ> (svg_rule ballot1 ballot2 result1 result2)"
 lemma svg_voters_fst [simp]: "svg_voters = fst"
@@ -349,6 +352,39 @@ proof -
     by (metis card_image)
 qed
 
+lemma (in simple_voting_game_model) svg_aggregation_method_winning_coalitions:
+  fixes V :: "'v set" and \<F> :: "'v set set" and X :: "'v set"
+  assumes "X \<subseteq> V"
+  shows "X \<in> \<F> \<longleftrightarrow> 
+    aggregation_method ballot1 ballot2 result1 result2 (V, \<F>) (svg_profile (V, \<F>) X) = result1"
+proof (safe)
+  let ?p = "svg_profile (V, \<F>) X"
+  assume "X \<in> \<F>"
+  moreover have "X = preimg_in V ?p {ballot1}"
+    using assms coalition_is_svg_profile_preimg[of X "(V, \<F>)"]
+    by simp
+  moreover have "?p \<in> extensional_funcset V {ballot1, ballot2}"
+    by auto
+  ultimately show "aggregation_method ballot1 ballot2 result1 result2 (V, \<F>) ?p = result1"
+    by simp
+next
+  let ?p = "svg_profile (V, \<F>) X"
+  assume "aggregation_method ballot1 ballot2 result1 result2 (V, \<F>) ?p = result1"
+  moreover have "?p \<in> extensional_funcset V {ballot1, ballot2}"
+    by auto
+  moreover have "result1 \<noteq> result2"
+    using simple_voting_game_model_axioms
+    unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
+    by presburger
+  ultimately have "preimg_in V ?p {ballot1} \<in> \<F>"
+    by (metis (full_types) aggregation_method.simps)
+  moreover have "X = preimg_in V ?p {ballot1}"
+    using assms coalition_is_svg_profile_preimg[of X "(V, \<F>)"]
+    by simp
+  ultimately show "X \<in> \<F>"
+    by metis
+qed
+
 section \<open>Simple Voting Game Voting Power\<close>
 
 lemma preimg_helper: 
@@ -524,8 +560,53 @@ next
     by metis
 qed
 
+lemma bij_PiE_helper:
+  fixes \<sigma> :: "'x \<Rightarrow> 'x" and X :: "'x set" and Y :: "'y set" and f :: "'x \<Rightarrow> 'y"
+  assumes "bij \<sigma>"
+  shows 
+    "f \<circ> \<sigma> \<in> extensional_funcset X Y \<longleftrightarrow> f \<in> extensional_funcset (\<sigma> ` X) Y"
+proof (safe)
+  fix x :: 'x
+  assume "f \<circ> \<sigma> \<in> X \<rightarrow>\<^sub>E Y" and "x \<in> X"
+  thus "f (\<sigma> x) \<in> Y"
+    unfolding PiE_def
+    by auto
+next
+  fix x :: 'x
+  assume "f \<circ> \<sigma> \<in> X \<rightarrow>\<^sub>E Y" and n_in: "x \<notin> \<sigma> ` X"
+  moreover have "f x = (f \<circ> \<sigma>) (the_inv \<sigma> x)"
+    using assms
+    by (metis comp_apply f_the_inv_into_f_bij_betw iso_tuple_UNIV_I)
+  moreover have "the_inv \<sigma> x \<notin> X"
+    using n_in assms
+    by (metis f_the_inv_into_f_bij_betw iso_tuple_UNIV_I rev_image_eqI)
+  ultimately show "f x = undefined"
+    unfolding PiE_def extensional_def
+    by simp
+next
+  fix x :: 'x
+  assume "f \<in> \<sigma> ` X \<rightarrow>\<^sub>E Y" and "x \<in> X"
+  moreover with this have "\<sigma> x \<in> \<sigma> ` X"
+    by simp
+  moreover have "(f \<circ> \<sigma>) x = f (\<sigma> x)"
+    by simp
+  ultimately show "(f \<circ> \<sigma>) x \<in> Y"
+    unfolding PiE_def extensional_def
+    by auto
+next
+  fix x :: 'x
+  assume "f \<in> \<sigma> ` X \<rightarrow>\<^sub>E Y" and "x \<notin> X"
+  moreover with this have "\<sigma> x \<notin> \<sigma> ` X"
+    using assms by (meson bij_betw_def inj_image_mem_iff)
+  moreover have "(f \<circ> \<sigma>) x = f (\<sigma> x)"
+    by simp
+  ultimately show "(f \<circ> \<sigma>) x = undefined"
+    unfolding PiE_def extensional_def
+    by simp
+qed
+
 lemma bij_img_containment:
-    fixes 
+  fixes
     X :: "'x set" and
     \<sigma> :: "'x \<Rightarrow> 'x" and
     \<F> :: "'x set set"
@@ -610,9 +691,9 @@ proof (simp, safe)
     moreover with this have 
       "rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) p \<noteq> 
         rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) ?q"
-      using preimg_p preimg_q
+      using preimg_p preimg_q valid_prof
       unfolding svg_rule.simps aggregation_method.simps
-      by simp
+      by auto
     ultimately have "mod.aggregation (V, \<F>) p \<noteq> mod.aggregation (V, \<F>) ?q"
       by auto
     moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow>\<^sub>E mod.ballots (V, \<F>)"
@@ -666,9 +747,9 @@ proof (simp, safe)
     moreover with this have 
       "rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) p \<noteq> 
         rule (svg_rule ballot1 ballot2 result1 result2 (V, \<F>)) ?q"
-      using preimg_p preimg_q
+      using preimg_p preimg_q valid_prof
       unfolding svg_rule.simps aggregation_method.simps
-      by simp
+      by auto
     ultimately have "mod.aggregation (V, \<F>) p \<noteq> mod.aggregation (V, \<F>) ?q"
       by auto
     moreover have "?q \<in> mod.voters (V, \<F>) \<rightarrow>\<^sub>E mod.ballots (V, \<F>)"
@@ -702,10 +783,19 @@ proof (simp, safe)
   proof
     fix p :: "('v, 'b) Profile"
     have "aggregation_method ballot1 ballot2 result1 result2 (\<sigma> ` V, {\<sigma> ` C |C. C \<in> \<F>}) p
-      = (if (preimg_in (\<sigma> ` V) p {ballot1} \<in> {\<sigma> ` C |C. C \<in> \<F>}) then result1 else result2)"
+      = (if (p \<in> extensional_funcset (\<sigma> ` V) {ballot1, ballot2}) then
+          (if (preimg_in (\<sigma> ` V) p {ballot1} \<in> {\<sigma> ` C |C. C \<in> \<F>}) then result1 else result2)
+          else undefined)"
       by simp
-    also have "... = (if (preimg_in V (p \<circ> \<sigma>) {ballot1} \<in> \<F>) then result1 else result2)"
+    also have "... = (if (p \<in> extensional_funcset (\<sigma> ` V) {ballot1, ballot2}) then
+      (if (preimg_in V (p \<circ> \<sigma>) {ballot1} \<in> \<F>) then result1 else result2)
+      else undefined)"
       using preimg_helper[of \<sigma> V p ballot1] bij_img_containment[OF \<open>bij \<sigma>\<close>]
+      by presburger
+    also have "... = (if ((p \<circ> \<sigma>) \<in> extensional_funcset V {ballot1, ballot2}) then
+      (if (preimg_in V (p \<circ> \<sigma>) {ballot1} \<in> \<F>) then result1 else result2)
+      else undefined)"
+      using bij_PiE_helper[of \<sigma> p V "{ballot1, ballot2}", OF \<open>bij \<sigma>\<close>]
       by presburger
     also have "... = rename_aggregation (mod.aggregation (V, \<F>)) \<sigma> p"
       by simp
@@ -728,8 +818,7 @@ Claude told me this sublocale thing is better than using interpretations since
 interpretations are forgotten after closing the current locale context; 
 document this or is this clear? 
 *)
-sublocale
-  simple_voting_game_model \<subseteq> svg_np_axiom: 
+sublocale simple_voting_game_model \<subseteq> svg_np_axiom: 
   null_player_axiom S svg_sem "{mod.null_player_ax svg_swing}" svg_swing
   by (unfold_locales, simp, rule local.svg_swing_is_predicate)
 
@@ -794,13 +883,14 @@ proof (unfold mod.result_based_transformation.simps, safe)
       using res
       by auto
     hence "?f p = r"
-      using res
+      using res prof_p
       unfolding aggregation_method.simps
       by auto
     moreover have "(\<forall>v\<in>V. q v = p v) \<Longrightarrow> preimg_in V p {ballot1} = preimg_in V q {ballot1}"
       by auto
     ultimately have "(\<forall>v\<in>V. q v = p v) \<Longrightarrow> ?f q = r"
-      by simp
+      using prof_q prof_p 
+      by auto
     hence eq_prof_coinc: "(\<forall>v\<in>V. q v = p v) \<Longrightarrow> ?f q = ?f' q"
       by simp
     have "\<forall>v \<in> V. p v = ballot1 \<or> p v = ballot2"
@@ -871,15 +961,24 @@ text \<open>
 \<close>
 interpretation boolean_svg:
   simple_voting_game_model valid_simple_voting_games True False True False
-proof (unfold_locales, simp_all, safe)
-  fix V :: "'a set" and \<F> :: "'a set set" and p :: "('a, bool) Profile"
-  assume "p \<in> rule_voters (svg_rule True False True False (V, \<F>)) 
-                \<rightarrow>\<^sub>E rule_ballots (svg_rule True False True False (V, \<F>))"
-  hence "rule (svg_rule True False True False (V, \<F>)) p \<in> {True, False}"
+proof (unfold_locales, safe)
+  fix V :: "'a set" and \<F> :: "'a set set"
+  assume "(V, \<F>) \<in> valid_simple_voting_games"
+  have "rule (svg_rule True False True False (V, \<F>)) = 
+    aggregation_method True False True False (V, \<F>)"
     by simp
-  thus "rule (svg_rule True False True False (V, \<F>)) p
-          \<in> rule_results (svg_rule True False True False (V, \<F>))"
+  moreover have "aggregation_method True False True False (V, \<F>) \<in> 
+    extensional_funcset (extensional_funcset V {True, False}) {True, False}"
+    unfolding extensional_funcset_def extensional_def Pi_def
+    by auto
+  moreover have "rule_profiles (svg_rule True False True False (V, \<F>)) = 
+    extensional_funcset V {True, False}"
     by simp
+  moreover have "rule_results (svg_rule True False True False (V, \<F>)) = {True, False}"
+    by simp
+  ultimately show "valid_voting_rule (svg_rule True False True False (V, \<F>))"
+    unfolding valid_voting_rule.simps
+    by metis
 next
   fix V :: "'a set" and \<F> :: "'a set set" and X :: "'a set" and v :: 'a
   assume "(V, \<F>) \<in> valid_simple_voting_games" and "X \<in> coalitions (V, \<F>)" and "v \<in> X"

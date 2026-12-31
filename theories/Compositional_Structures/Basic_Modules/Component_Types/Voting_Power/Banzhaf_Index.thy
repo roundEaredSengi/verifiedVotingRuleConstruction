@@ -114,8 +114,8 @@ locale banzhaf_index_probability = ipower_axiom domain semantics \<Phi>_ipow spa
   for domain :: "'\<tau> set" and semantics :: "('\<tau>, 'v, 'b, 'r) Voting_Rule_Transformation" and
       space event sv \<Phi>_ipow +
   assumes
-    swing_vote_predicate: "swing_vote_predicate sv" and
-    swing_vote_event: "event = swings sv"
+    swing_vote_predicate: "ax_mod.swing_vote_predicate sv" and
+    swing_vote_event: "event = ax_mod.swings sv"
 
 fun (in banzhaf_index_probability) is_prob_banzhaf_index :: "('\<tau>, 'v) Voting_Power \<Rightarrow> bool" where
   "is_prob_banzhaf_index \<delta> = (satisfies \<delta>)"
@@ -906,6 +906,16 @@ proof (unfold svg_tf_axiom.satisfies.simps mod.transfer_ax.simps, safe)
   let ?G'' = "result_transform_svg p r (V', \<F>')"
   let ?C = "preimg_in V p {ballot1}"
   have "v \<in> V" using vot by simp
+  have "\<forall>w \<in> V. v_switch p v w \<in> mod.ballots (V, \<F>)"
+    using prof vot simple_voting_game_model_axioms
+    unfolding v_switch.simps
+    by auto
+  moreover have "\<forall>w. w \<notin> V \<longrightarrow> v_switch p v w = undefined"
+    using prof \<open>v \<in> V\<close>
+    unfolding v_switch.simps
+    by auto
+  ultimately have prof': "(v_switch p v) \<in> mod.profiles (V, \<F>)"
+    by auto
   have cases: "?C \<in> {?C - {v}, ?C \<union> {v}}" by blast
   have "mod.aggregation (V, \<F>) p = mod.aggregation (V', \<F>') p"
     using eq_res svg_tf_axiom.transfer_axiom_axioms
@@ -917,16 +927,22 @@ proof (unfold svg_tf_axiom.satisfies.simps mod.transfer_ax.simps, safe)
     by simp
   moreover have 
     "mod.aggregation (V, \<F>) p = (if (?C \<in> \<F>) then result1 else result2)"
-    by simp
+    using prof
+    by auto
   moreover have 
     "mod.aggregation (V, \<F>) (v_switch p v) = 
       (if (preimg_in V (v_switch p v) {ballot1} \<in> \<F>) then result1 else result2)"
+    using prof' 
+    unfolding rule_profiles.simps
     by simp
   moreover have 
     "mod.aggregation (V', \<F>') p = (if (preimg_in V' p {ballot1} \<in> \<F>') then result1 else result2)"
-    by simp
+    using prof eq_V_V' eq_B_B' eq_R_R'
+    by auto
   moreover have "mod.aggregation (V', \<F>') (v_switch p v) = 
     (if (preimg_in V' (v_switch p v) {ballot1} \<in> \<F>') then result1 else result2)"
+    using prof' eq_V_V' eq_B_B' eq_R_R'
+    unfolding rule_profiles.simps
     by simp
   moreover have "{?C, preimg_in V (v_switch p v) {ballot1}} = {?C \<union> {v}, ?C - {v}}"
     using v_switch_cases[of v V p] \<open>v \<in> V\<close>
@@ -1128,14 +1144,50 @@ proof (unfold_locales, rule local.svg_np_axiom.swing_vote_predicate, standard, s
     using swing_rewrite[of G v]
     by metis
 qed
-  
+
+lemma (in simple_voting_game_model) svg_sem_is_valid_voting_rule:
+  fixes V :: "'v set" and \<F> :: "'v set set"
+  shows "valid_voting_rule (svg_sem (V, \<F>))"
+proof (unfold valid_voting_rule.simps PiE_def Pi_def extensional_def, safe)
+  fix p :: "('v, 'b) Profile"
+  assume "rule_profile (svg_sem (V, \<F>)) p"
+  thus "mod.aggregation (V, \<F>) p \<in> mod.results (V, \<F>)"
+    by simp
+next
+  fix p :: "('v, 'b) Profile"
+  assume "p \<notin> rule_profiles (svg_sem (V, \<F>))"
+  thus "mod.aggregation (V, \<F>) p = undefined"
+    by simp
+qed
+
 sublocale simple_voting_game_model \<subseteq> svg_banzhaf_index_comparison: 
   banzhaf_index_comparison ballot1 ballot2 result1 result2 svg_sem S "(=)"
-  using simple_voting_game_model_axioms
-  unfolding simple_voting_game_model_def simple_voting_game_model_axioms_def
-  by (unfold_locales, simp_all, 
-      unfold Pi_def finite_monotone_SVGs_def valid_simple_voting_games_def, simp_all)
-
+proof (unfold_locales, safe, rule svg_sem_is_valid_voting_rule)
+  assume "result1 = result2"
+  thus False
+    using simple_voting_game_model_axioms simple_voting_game_model_def
+    by (metis simple_voting_game_model_axioms_def)
+next
+  assume "ballot1 = ballot2"
+  thus False
+    using simple_voting_game_model_axioms simple_voting_game_model_def
+    by (metis simple_voting_game_model_axioms_def)
+next
+  fix V :: "'v set" and \<F> :: "'v set set" and S :: "'v set" and v :: 'v
+  assume "(V, \<F>) \<in> finite_monotone_SVGs" and coal: "S \<in> coalitions (V, \<F>)" and "v \<in> S"
+  hence "\<F> \<subseteq> Pow V"
+    unfolding finite_monotone_SVGs_def valid_simple_voting_games_def
+    by simp
+  hence "S \<subseteq> V"
+    using coal
+    by (metis PowD split_pairs subsetD)
+  moreover have "rule_voters (svg_sem (V, \<F>)) = V"
+    by simp
+  ultimately show "v \<in> rule_voters (svg_sem (V, \<F>))"
+    using \<open>v \<in> S\<close>
+    by fast
+qed
+ 
 text \<open>
   The Banzhaf Index as defined by banzhaf_svg_1 on monotone SVGs satisfies the Banzhaf Index axioms.
 \<close>

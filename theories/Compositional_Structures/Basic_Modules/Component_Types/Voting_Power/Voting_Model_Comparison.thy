@@ -36,4 +36,17 @@ definition (in voting_model_comparison) domain_equivalence :: bool where
   "domain_equivalence \<equiv> 
     (\<forall>x1 \<in> X1. \<exists>x2 \<in> X2. model_equivalence x1 x2) \<and> (\<forall>x2 \<in> X2. \<exists>x1 \<in> X1. model_equivalence x1 x2)"
 
+abbreviation (in voting_model_comparison) "model_equiv \<equiv> model_equivalence"
+
+section \<open>Instantiations\<close>
+
+fun (in simple_voting_game_model) svg_rule_equivalence :: 
+  "('v, 'b, 'r) Voting_Rule \<Rightarrow> 'v Simple_Voting_Game \<Rightarrow> bool" where 
+  "svg_rule_equivalence f G = (f = svg_sem G)"
+
+interpretation binary_SVG_rule_comparison: voting_model_comparison 
+  boolean_rule.rule_domain boolean_svg.svg_domain boolean_rule.rule_sem boolean_svg.svg_sem 
+    boolean_svg.svg_rule_equivalence
+  by (unfold_locales, simp)
+
 end

@@ -12,12 +12,14 @@ type_synonym ('x, 'v) Voting_Power_Axiom = "('x, 'v) Voting_Power \<Rightarrow> 
 
 section \<open>Voting Power Axioms\<close>
 
-locale voting_power_axiom = voting_model domain semantics
+locale voting_power_axiom = ax_mod: voting_model domain semantics
   for domain :: "'\<tau> set" and semantics :: "('\<tau>, 'v, 'b, 'r) Voting_Rule_Transformation" +
   fixes \<Phi> :: "('\<tau>, 'v) Voting_Power_Axiom set"
 
+abbreviation (in voting_power_axiom) "predicates \<equiv> \<Phi>"
+
 sublocale voting_power_axiom \<subseteq> voting_model domain semantics
-  by (rule local.voting_model_axioms)
+  by (rule ax_mod.voting_model_axioms)
 
 fun (in voting_power_axiom) satisfies :: "('\<tau>, 'v) Voting_Power \<Rightarrow> bool" where
   "satisfies \<delta> = (\<forall>\<phi> \<in> \<Phi>. \<phi> \<delta>)"
@@ -58,8 +60,10 @@ locale null_player_axiom = voting_power_axiom domain semantics \<Phi>
   fixes
     sv :: "('\<tau>, 'v, 'b) Swing_Vote"
   assumes
-    \<Phi>_np_def: "\<Phi> = {local.null_player_ax sv}" and
-    swing_vote_predicate: "local.swing_vote_predicate sv"
+    \<Phi>_np_def: "\<Phi> = {ax_mod.null_player_ax sv}" and
+    swing_vote_predicate: "ax_mod.swing_vote_predicate sv"
+
+abbreviation (in null_player_axiom) "swing_notion \<equiv> sv"
 
 sublocale null_player_axiom \<subseteq> voting_power_axiom
   by (rule local.voting_power_axiom_axioms)
@@ -75,8 +79,11 @@ locale total_power_axiom = voting_power_axiom domain semantics \<Phi>
   fixes
     sv :: "('\<tau>, 'v, 'b) Swing_Vote"
   assumes
-    \<Phi>_tp_def: "\<Phi> = {total_power_ax sv}" and
-    swing_vote_predicate: "swing_vote_predicate sv"
+    \<Phi>_tp_def: "\<Phi> = {ax_mod.total_power_ax sv}" and
+    swing_vote_predicate: "ax_mod.swing_vote_predicate sv"
+
+sublocale total_power_axiom \<subseteq> voting_power_axiom
+  by (rule local.voting_power_axiom_axioms)
 
 type_synonym ('\<tau>, 'v) Voter_Renaming_Transform = "(('v \<Rightarrow> 'v) \<Rightarrow> '\<tau> \<Rightarrow> '\<tau>)"
 
@@ -96,8 +103,11 @@ locale symmetry_axiom = voting_power_axiom domain semantics \<Phi>
   fixes
     \<psi> :: "('\<tau>, 'v) Voter_Renaming_Transform" 
   assumes
-    \<Phi>_sym_def: "\<Phi> = {symmetry_ax \<psi>}" and
-    isomorphism_sane: "voter_renaming_transformation \<psi>"
+    \<Phi>_sym_def: "\<Phi> = {ax_mod.symmetry_ax \<psi>}" and
+    isomorphism_sane: "ax_mod.voter_renaming_transformation \<psi>"
+
+sublocale symmetry_axiom \<subseteq> voting_power_axiom
+  by (rule local.voting_power_axiom_axioms)
 
 fun rule_transform :: 
   "('v, 'b, 'r) Voting_Rule \<Rightarrow> ('v, 'b) Profile \<Rightarrow> 'r \<Rightarrow> ('v, 'b, 'r) Voting_Rule" where
@@ -170,9 +180,12 @@ locale transfer_axiom = voting_power_axiom domain semantics \<Phi>
     result_transform :: "('\<tau>, 'v, 'b, 'r) Result_Transform" and
     reachability :: "('\<tau>, 'v, 'b) Profile_Reachability" 
   assumes
-    \<Phi>_tf_def: "\<Phi> = {transfer_ax result_transform reachability}" and
-    result_transform: "result_based_transformation result_transform" and
-    reachability: "profile_reachability reachability"
+    \<Phi>_tf_def: "\<Phi> = {ax_mod.transfer_ax result_transform reachability}" and
+    result_transform: "ax_mod.result_based_transformation result_transform" and
+    reachability: "ax_mod.profile_reachability reachability"
+
+sublocale transfer_axiom \<subseteq> voting_power_axiom
+  by (rule local.voting_power_axiom_axioms)
 
 type_synonym ('\<tau>, 'v, 'x) Prob_Space = "'\<tau> \<Rightarrow> 'v \<Rightarrow> 'x measure"
 type_synonym ('\<tau>, 'v, 'x) Event = "'\<tau> \<Rightarrow> 'v \<Rightarrow> 'x set"
@@ -188,8 +201,11 @@ locale ipower_axiom = voting_power_axiom domain semantics \<Phi>
     space :: "('\<tau>, 'v, 'x) Prob_Space" and
     event :: "('\<tau>, 'v, 'x) Event"
   assumes
-    \<Phi>_ipow_def: "\<Phi> = {is_ipower space event}" and
-    prob_space: "\<forall>m \<in> domain. \<forall>v \<in> voters m. prob_space (space m v)" and
-    measurable_event: "\<forall>m \<in> domain. \<forall>v \<in> voters m. event m v \<in> sets (space m v)"
+    \<Phi>_ipow_def: "\<Phi> = {ax_mod.is_ipower space event}" and
+    prob_space: "\<forall>m \<in> domain. \<forall>v \<in> ax_mod.voters m. prob_space (space m v)" and
+    measurable_event: "\<forall>m \<in> domain. \<forall>v \<in> ax_mod.voters m. event m v \<in> sets (space m v)"
+
+sublocale ipower_axiom \<subseteq> voting_power_axiom
+  by (rule local.voting_power_axiom_axioms)
 
 end

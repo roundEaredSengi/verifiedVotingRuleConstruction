@@ -42,7 +42,7 @@ fun preimg_in :: "'x set \<Rightarrow> ('x \<Rightarrow> 'y) \<Rightarrow> 'y se
 
 (* TODO require well-formedness of f (profiles coincide on domain \<rightarrow> results coincide) *)
 fun valid_voting_rule :: "('v, 'b, 'r) Voting_Rule \<Rightarrow> bool" where
-  "valid_voting_rule f = (\<forall>p \<in> rule_profiles f. (rule f) p \<in> rule_results f)"
+  "valid_voting_rule f = (rule f \<in> extensional_funcset (rule_profiles f) (rule_results f))"
 
 export_code valid_voting_rule in Haskell
 
@@ -99,14 +99,6 @@ abbreviation valid_voter :: "'\<tau> \<Rightarrow> 'v \<Rightarrow> bool" where
 
 fun differ_only_on :: "'v \<Rightarrow> ('v, 'b) Profile \<Rightarrow> ('v, 'b) Profile \<Rightarrow> bool" where
   "differ_only_on v p q = (\<forall>w. w \<noteq> v \<longrightarrow> p w = q w)"
-
-fun is_single_swing :: "'\<tau> \<Rightarrow> 'v \<Rightarrow> ('v, 'b) Profile \<Rightarrow> ('v, 'b) Profile \<Rightarrow> bool" where
-  "is_single_swing setup v p q = 
-    (differ_only_on v p q \<and> valid_voter setup v \<and> 
-    rule (semantics setup) p \<noteq> rule (semantics setup) q)"
-
-fun has_swing :: "'\<tau> \<Rightarrow> 'v \<Rightarrow> ('v, 'b) Profile \<Rightarrow> bool" where
-  "has_swing setup v p = (\<exists>q. is_single_swing setup v p q)"
 
 abbreviation profile :: "'\<tau> \<Rightarrow> ('v, 'b) Profile \<Rightarrow> bool" where
   "profile \<equiv> rule_profile \<circ> semantics"
